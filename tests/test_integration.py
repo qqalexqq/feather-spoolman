@@ -70,4 +70,29 @@ class UITests(unittest.TestCase):
         for p in (ROOT/'service/sync.py', ROOT/'plugin/plugins/feather_spoolman.py'):
             ast.parse(p.read_text(), feature_version=(3,7))
 
+class ForgeXCompatTests(unittest.TestCase):
+    class Manager:
+        def __init__(self, native): self.native = native
+        def peek(self, name): return self.native if name == 'filament' else None
+    class Host:
+        def __init__(self, native, legacy=None):
+            self.feature_manager = ForgeXCompatTests.Manager(native)
+            if legacy is not None: self.filament_from_pause = legacy
+    class Native:
+        def __init__(self, result, from_pause=None):
+            self.result = result
+            if from_pause is not None: self.from_pause = from_pause
+        def _values(self, eventtime): return self.result
+
+    def test_pause_flag_on_feature(self):
+        self.assertTrue(ui.filament_from_pause(self.Host(self.Native(None, True))))
+        self.assertFalse(ui.filament_from_pause(self.Host(self.Native(None, False), legacy=True)))
+    def test_pause_flag_legacy_screen(self):
+        self.assertTrue(ui.filament_from_pause(self.Host(self.Native(None), legacy=True)))
+        self.assertFalse(ui.filament_from_pause(self.Host(None)))
+    def test_values_current_shape(self):
+        self.assertEqual(ui.filament_values(self.Native(({'r': 1}, 'sig')), 0), ({'r': 1}, 'sig'))
+    def test_values_legacy_shape(self):
+        self.assertEqual(ui.filament_values(self.Native(({}, {'r': 1}, 'sig')), 0), ({'r': 1}, 'sig'))
+
 if __name__ == '__main__': unittest.main()

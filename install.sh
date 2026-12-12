@@ -188,6 +188,21 @@ def apply_spool(sid, paused=False):
     return active
 
 
+def filament_from_pause(host):
+    # Forge-X 1.4.2 moved the flag from the screen to the filament feature.
+    native = host.feature_manager.peek('filament')
+    if native is not None and hasattr(native, 'from_pause'):
+        return bool(native.from_pause)
+    return bool(getattr(host, 'filament_from_pause', False))
+
+
+def filament_values(native, eventtime):
+    # Forge-X 1.4.2 returns (values, signature); earlier builds returned
+    # (status, values, signature).
+    result = native._values(eventtime)
+    return result[-2], result[-1]
+
+
 def make_feature(host):
     from feather.features.manager import FeatureHostProxy
     from ff5m_ui.screen import ScreenPage
@@ -239,7 +254,7 @@ def make_feature(host):
         def _guard_context(self, page):
             if page != self.page:
                 raise RuntimeError('Filament page changed')
-            if page in filament_pages and self._host.filament_from_pause:
+            if page in filament_pages and filament_from_pause(self._host):
                 state = self._host.print_stats.get_status(self._host.reactor.monotonic())['state']
                 if state != 'paused' or self._host.print_state.name != 'PAUSED' or self._host.cancel_requested:
                     raise RuntimeError('Requires a paused print')
@@ -323,7 +338,7 @@ def make_feature(host):
                         self.body_pages[key] = PageTree(root, m.CONTENT, page_id=m.AppPage.FILAMENT_MATERIAL)
                 else:
                     from ff5m_ui.filament.action import page as m
-                    paused = bool(self._host.filament_from_pause)
+                    paused = filament_from_pause(self._host)
                     key = (page, paused)
                     if key not in self.body_pages:
                         status = m._status_card()
@@ -393,7 +408,7 @@ def make_feature(host):
                 if page == ScreenPage.FILAMENT_ACTION and getattr(action, 'key', None) == FilamentCommand.LOAD:
                     now = self._host.reactor.monotonic()
                     self._guard_context(page)
-                    if not native._values(now)[1][FilamentState.READY]:
+                    if not filament_values(native, now)[0][FilamentState.READY]:
                         raise RuntimeError('Nozzle has not reached the target temperature')
                     if self.load_approved_until > now:
                         self.load_approved_until = 0.0
@@ -419,7 +434,7 @@ def make_feature(host):
                     return original_values(page)
                 # Use the native computation including selected target,
                 # heating/cooling status and temperature readiness.
-                _status, current, signature = native._values(self._host.reactor.monotonic())
+                current, signature = filament_values(native, self._host.reactor.monotonic())
                 if signature != native._last_signature:
                     custom.state.update(current)
                     native._last_signature = signature
