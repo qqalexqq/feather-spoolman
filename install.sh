@@ -1,5 +1,5 @@
 #!/bin/sh
-# Feather Spoolman v0.4.0 - SPDX-License-Identifier: GPL-3.0-or-later
+# Feather Spoolman v0.4.2 - SPDX-License-Identifier: GPL-3.0-or-later
 # Run INSIDE the Forge-X chroot, only while idle.
 set -eu
 ROOT=/opt/config/mod_data
@@ -105,7 +105,7 @@ cat > "$STAGE/plugin/config.cfg" <<'FEATHER_SPOOLMAN_PAYLOAD_0'
 [feather_spoolman]
 FEATHER_SPOOLMAN_PAYLOAD_0
 cat > "$STAGE/plugin/plugins/feather_spoolman.py" <<'FEATHER_SPOOLMAN_PAYLOAD_1'
-# Feather Spoolman v0.4.0, for Forge-X 73fb4d6b. SPDX-License-Identifier: GPL-3.0-or-later
+# Feather Spoolman v0.4.2, for Forge-X 73fb4d6b. SPDX-License-Identifier: GPL-3.0-or-later
 import logging
 import re
 import threading
@@ -188,6 +188,18 @@ def apply_spool(sid, paused=False):
     return active
 
 
+def filament_paused(host, native):
+    """Use the native workflow's mode and verify its live print state."""
+    state = host.print_stats.get_status(host.reactor.monotonic())['state']
+    if native.from_pause:
+        if state != 'paused' or host.cancel_requested:
+            raise RuntimeError('Requires a paused print')
+        return True
+    if state not in ('standby', 'complete', 'cancelled', 'error'):
+        raise RuntimeError('Requires an idle printer')
+    return False
+
+
 def make_feature(host):
     from feather.features.manager import FeatureHostProxy
     from ff5m_ui.screen import ScreenPage
@@ -239,11 +251,12 @@ def make_feature(host):
         def _guard_context(self, page):
             if page != self.page:
                 raise RuntimeError('Filament page changed')
-            if page in filament_pages and self._host.filament_from_pause:
-                state = self._host.print_stats.get_status(self._host.reactor.monotonic())['state']
-                if state != 'paused' or self._host.print_state.name != 'PAUSED' or self._host.cancel_requested:
-                    raise RuntimeError('Requires a paused print')
-                return True
+            if page in filament_pages:
+                native = self._host.feature_manager.peek('filament')
+                if native is None:
+                    raise RuntimeError('Filament workflow unavailable')
+                if filament_paused(self._host, native):
+                    return True
             self._host._require_idle()
             return False
 
@@ -323,7 +336,7 @@ def make_feature(host):
                         self.body_pages[key] = PageTree(root, m.CONTENT, page_id=m.AppPage.FILAMENT_MATERIAL)
                 else:
                     from ff5m_ui.filament.action import page as m
-                    paused = bool(self._host.filament_from_pause)
+                    paused = native.from_pause
                     key = (page, paused)
                     if key not in self.body_pages:
                         status = m._status_card()
@@ -393,7 +406,8 @@ def make_feature(host):
                 if page == ScreenPage.FILAMENT_ACTION and getattr(action, 'key', None) == FilamentCommand.LOAD:
                     now = self._host.reactor.monotonic()
                     self._guard_context(page)
-                    if not native._values(now)[1][FilamentState.READY]:
+                    current, _signature = native._values(now)
+                    if not current[FilamentState.READY]:
                         raise RuntimeError('Nozzle has not reached the target temperature')
                     if self.load_approved_until > now:
                         self.load_approved_until = 0.0
@@ -419,7 +433,7 @@ def make_feature(host):
                     return original_values(page)
                 # Use the native computation including selected target,
                 # heating/cooling status and temperature readiness.
-                _status, current, signature = native._values(self._host.reactor.monotonic())
+                current, signature = native._values(self._host.reactor.monotonic())
                 if signature != native._last_signature:
                     custom.state.update(current)
                     native._last_signature = signature
@@ -720,7 +734,7 @@ class FeatherSpoolman:
             feature = make_feature(screen)
             manager._instances[feature.name] = feature
             manager._owners[ScreenPage.MAIN_MENU] = feature.name
-            LOG.info('Feather Spoolman v0.4.0 installed')
+            LOG.info('Feather Spoolman v0.4.2 installed')
         except Exception:
             LOG.exception('Feather Spoolman registration failed; original menu retained')
 
@@ -888,4 +902,4 @@ if ! install_stage; then
     fail 'Installation failed; previous files restored. Reboot before use.'
 fi
 printf '%s\n' "$SNAP" > "$BACKUP/latest"
-echo 'Feather Spoolman v0.4.0 installed. Reboot the idle printer to activate.'
+echo 'Feather Spoolman v0.4.2 installed. Reboot the idle printer to activate.'

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Feather Spoolman v0.4.0 - SPDX-License-Identifier: GPL-3.0-or-later
+# Feather Spoolman v0.4.2 - SPDX-License-Identifier: GPL-3.0-or-later
 # Run INSIDE the Forge-X chroot, only while idle.
 set -eu
 ROOT=/opt/config/mod_data
@@ -122,4 +122,4 @@ if ! install_stage; then
     fail 'Installation failed; previous files restored. Reboot before use.'
 fi
 printf '%s\n' "$SNAP" > "$BACKUP/latest"
-echo 'Feather Spoolman v0.4.0 installed. Reboot the idle printer to activate.'
+echo 'Feather Spoolman v0.4.2 installed. Reboot the idle printer to activate.'
